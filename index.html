@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102b38">
+  <title>Airborne · Breath-controlled flight</title>
+  <style>
+    * { box-sizing: border-box }
+    [hidden] { display: none !important }
+    body { margin: 0; background: #183b4a; color: #f7faf8; font: 1rem/1.5 "Helvetica Neue", Arial, sans-serif }
+    #unity-canvas { position: fixed; inset: 0; display: block; width: 100%; height: 100%; outline: none }
+    #intro { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; padding: clamp(1.25rem, 6vw, 6rem); overflow: auto; background: linear-gradient(0deg,rgba(8,27,37,.98),rgba(8,27,37,.75) 32%,rgba(8,27,37,.03) 76%) }
+    h1 { margin: 0; font: 500 clamp(3.25rem,9vw,7.5rem)/.95 Georgia,serif; letter-spacing: -.055em }
+    p { margin: 1.2rem 0 1.4rem; font-size: clamp(1rem, 2vw, 1.22rem); max-width: 36rem }
+    .actions { display: flex; gap: .75rem; flex-wrap: wrap }
+    button { border: 1px solid #beccc8; border-radius: 7px; background: #193640; color: white; line-height: 1.3; font-family: inherit; font-size: 1rem; font-weight: 600; padding: .8rem 1.25rem; cursor: pointer }
+    #sensor { background: #bdf8db; color: #113d35; border-color: #bdf8db }
+    button:disabled { opacity: .55; cursor: default }
+    button:enabled:hover { filter: brightness(1.1) }
+    button:focus-visible { outline: 3px solid white; outline-offset: 4px }
+    #status { margin: .9rem 0 0; min-height: 1.5rem; font-size: .95rem }
+    progress { width: min(18rem, 100%); height: .45rem; margin: .5rem 0; accent-color: #bdf8db }
+    #airborne-sensor-controls { position: fixed; z-index: 2; left: 50%; bottom: 5%; transform: translateX(-50%); text-align: center }
+  </style>
+</head>
+<body>
+  <canvas id="unity-canvas" tabindex="-1" aria-label="Airborne coastal flight game"></canvas>
+  <section id="intro" aria-labelledby="title">
+    <h1 id="title">Airborne</h1>
+    <p>Fly through the coastal hoops. Use your breath to climb and descend.</p>
+    <div class="actions" hidden>
+      <button id="sensor" type="button">Connect sensor</button>
+      <button id="keyboard" type="button">Fly with keyboard</button>
+    </div>
+    <progress id="progress" max="1" value="0" aria-label="Game loading progress"></progress>
+    <p id="status" role="status">Loading flight…</p>
+  </section>
+  <div id="airborne-sensor-controls"></div>
+  <script src="Build/dist.loader.js"></script>
+  <script>
+    const canvas = document.querySelector('#unity-canvas');
+    canvas.addEventListener('keydown', event => {
+      if (event.key === 'Tab' && !event.shiftKey) event.preventDefault();
+    }, true);
+    const intro = document.querySelector('#intro');
+    const status = document.querySelector('#status');
+    const progress = document.querySelector('#progress');
+    const sensor = document.querySelector('#sensor');
+    const keyboard = document.querySelector('#keyboard');
+    const options = {
+      dataUrl: 'Build/dist.data.unityweb',
+      frameworkUrl: 'Build/dist.framework.js.unityweb',
+      codeUrl: 'Build/dist.wasm.unityweb',
+      streamingAssetsUrl: 'StreamingAssets',
+      companyName: "Airborne",
+      productName: "Airborne",
+      productVersion: "1.0.0",
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1440 / window.innerWidth, 900 / window.innerHeight)
+    };
+    function fail(error) {
+      progress.hidden = true;
+      status.textContent = 'Flight could not load. Open this link in a desktop browser with WebGL 2 enabled, then reload.';
+      console.error(error);
+    }
+    if (typeof createUnityInstance !== 'function') {
+      fail('Game loader unavailable');
+    } else {
+      createUnityInstance(canvas, options, value => { progress.value = value }).then(game => {
+        progress.hidden = true;
+        document.querySelector('.actions').hidden = false;
+        const policy = document.permissionsPolicy || document.featurePolicy;
+        const blocked = policy && policy.features && policy.features().includes('serial') && !policy.allowsFeature('serial');
+        const available = window.isSecureContext && 'serial' in navigator && !blocked;
+        sensor.disabled = !available;
+        status.textContent = available
+          ? 'USB sensor or keyboard (↑ and ↓). Esc pauses the flight.'
+          : blocked ? 'This page cannot request USB serial access. Open the link directly in Chrome or Edge, or ask IT to allow it.'
+          : 'For USB, open this link directly over HTTPS in desktop Chrome or Edge. Keyboard flight is available here.';
+        function enter(method) {
+          intro.hidden = true;
+          canvas.focus();
+          game.SendMessage('Airborne', method);
+        }
+        keyboard.onclick = () => enter('StartKeyboardFromBrowser');
+        sensor.onclick = () => {
+          enter('OpenSensorFromBrowser');
+          window.airborneConnectSensor();
+        };
+      }).catch(fail);
+    }
+  </script>
+</body>
+</html>

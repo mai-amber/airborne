@@ -1,0 +1,13 @@
+Cesium Air
+Copyright CesiumJS Contributors. See LICENSE_CesiumJS.md.
+https://github.com/CesiumGS/cesium/tree/main/Apps/SampleData/models/CesiumAir
+Changes: converted the opaque triangle meshes to Unity-compatible OBJ and extracted their original color texture.
+
+Coastal Cliff 01 by Rico Cilliers and Rob Tuytel.
+https://polyhaven.com/a/coastal_cliff_01
+
+Simon's Town Rocks by Poly Haven.
+https://polyhaven.com/a/simons_town_rocks
+
+Poly Haven asset license: CC0 1.0 Universal
+https://polyhaven.com/license
