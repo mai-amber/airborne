@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Breathing games</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f5f5ee; color: #182e30; font: 1.05rem/1.5 system-ui, sans-serif }
+    main { padding: 2rem; width: min(28rem, calc(100% - 4rem)) }
+    h1 { margin: 0; font: 3rem/1 Georgia, serif }
+    p { color: #43595a }
+    progress { width: 100%; accent-color: #245b50 }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Breathing games</h1>
+    <p id="status" role="status">Open the full private link to play.</p>
+    <progress hidden id="progress" max="1" aria-label="Opening game"></progress>
+    <noscript>Enable JavaScript in this browser to play.</noscript>
+  </main>
+  <script type="module" src="./unlock.js"></script>
+</body>
+</html>
