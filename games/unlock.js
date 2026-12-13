@@ -6,7 +6,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 async function openFile(path, label, key) {
-  const response = await fetch(path, {credentials: 'omit', referrerPolicy: 'no-referrer'});
+  const response = await fetch(path, {credentials: 'omit', cache: path.endsWith('launch.bin') || path==='menu.bin' ? 'no-cache':'default', referrerPolicy: 'no-referrer'});
   if (!response.ok) throw new Error('download');
   const bytes = new Uint8Array(await response.arrayBuffer());
   const algorithm = {name: 'AES-GCM', iv: bytes.subarray(0, 12), additionalData: encoder.encode(label)};
@@ -21,7 +21,7 @@ function showPage(html) {
 
 async function unlock() {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return;
-  if (game && !['lantern-courier', 'pirate-ship'].includes(game)) {
+  if (game && !['airborne', 'lantern-courier', 'pirate-ship'].includes(game)) {
     status.textContent = 'This game link is incomplete. Open the original private link.';
     return;
   }
@@ -33,6 +33,9 @@ async function unlock() {
     showPage(menu.replaceAll('__PRIVATE_FRAGMENT__', '#' + token));
     return;
   }
+  let setup;
+  try { setup = JSON.parse(sessionStorage.getItem('bgSetup')); } catch (_) {}
+  if (!setup?.participant) { location.replace(location.pathname + location.hash); return; }
   const manifest = JSON.parse(decoder.decode(await openFile(game + '/launch.bin', game + '/launch', key)));
   let page = manifest.page;
   let completed = 0;
