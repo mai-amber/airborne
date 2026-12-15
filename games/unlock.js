@@ -7,7 +7,7 @@ const decoder = new TextDecoder();
 
 async function openFile(path, label, key) {
   const entry = path.endsWith('launch.bin') || path==='menu.bin';
-  const response = await fetch(entry ? path+'?v=drift-5' : path, {credentials: 'omit', cache: entry ? 'no-cache':'default', referrerPolicy: 'no-referrer'});
+  const response = await fetch(entry ? path+'?v=drill-6' : path, {credentials: 'omit', cache: entry ? 'no-cache':'default', referrerPolicy: 'no-referrer'});
   if (!response.ok) throw new Error('download');
   const bytes = new Uint8Array(await response.arrayBuffer());
   const algorithm = {name: 'AES-GCM', iv: bytes.subarray(0, 12), additionalData: encoder.encode(label)};
