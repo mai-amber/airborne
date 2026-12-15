@@ -7,7 +7,7 @@ const decoder = new TextDecoder();
 
 async function openFile(path, label, key) {
   const entry = path.endsWith('launch.bin') || path==='menu.bin';
-  const response = await fetch(entry ? path+'?v=study-7' : path, {credentials: 'omit', cache: entry ? 'no-cache':'default', referrerPolicy: 'no-referrer'});
+  const response = await fetch(entry ? path+'?v=study-8' : path, {credentials: 'omit', cache: entry ? 'no-cache':'default', referrerPolicy: 'no-referrer'});
   if (!response.ok) throw new Error('download');
   const bytes = new Uint8Array(await response.arrayBuffer());
   const algorithm = {name: 'AES-GCM', iv: bytes.subarray(0, 12), additionalData: encoder.encode(label)};
@@ -48,23 +48,31 @@ async function participantForTab() {
   if (!saved || !/^P\d{10}$/.test(saved.code) || !Number.isSafeInteger(saved.launch) || saved.launch<0)
     saved=null;
   for (let attempt=0;attempt<5;attempt++) {
+    // Only a menu may assign a new participant. Never silently split a
+    // session if a copied link opens another game tab or loses its lock.
+    if(game && !saved)throw new Error('use-menu-tab');
     const code=saved?.code || newCode();
-    const release=await claim(code);
+    let release=await claim(code);
+    // On refresh or F9 the previous document may still be releasing this
+    // tab's lock. Give it time before treating the tab as a copy.
+    for(let retry=0;saved && !release && retry<3;retry++){
+      await new Promise(resolve=>setTimeout(resolve,200));
+      release=await claim(code);
+    }
     if (!release) { saved=null; continue; }
     const participant=Object.freeze({code,launch:(saved?.launch || 0)+(game?1:0)});
-    try { sessionStorage.setItem(key,JSON.stringify(participant)); }
-    catch (error) { release(); throw error; }
-    return {participant,release};
+    return {participant,release,save:()=>sessionStorage.setItem(key,JSON.stringify(participant))};
   }
   throw new Error('participant');
 }
 
-async function showPage(html) {
-  let tab;
-  try { tab = await participantForTab(); }
+function showPage(html,tab) {
+  // A failed asset fetch must not count as a launch.
+  try { tab.save(); }
   catch (_) {
+    tab.release();
     progress.hidden=true;
-    status.textContent = 'A participant ID could not be saved. Allow site data in Chrome or Edge and reload this tab.';
+    status.textContent='A participant ID could not be saved. Allow site data in Chrome or Edge and reload this tab.';
     return;
   }
   document.open();
@@ -84,10 +92,19 @@ async function unlock() {
   }
   const raw = Uint8Array.from(atob(token.replace(/-/g, '+').replace(/_/g, '/') + '='), c => c.charCodeAt(0));
   const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+  let tab;
+  try { tab = await participantForTab(); }
+  catch (error) {
+    progress.hidden=true;
+    status.textContent = error.message==='use-menu-tab'
+      ? 'Open this game in the original menu tab to keep the same player code. For a new player, open the private menu link.'
+      : 'A participant ID could not be saved. Allow site data in Chrome or Edge and reload this tab.';
+    return;
+  }
   status.textContent = game ? 'Opening game…' : 'Opening games…';
   if (!game) {
     const menu = decoder.decode(await openFile('menu.bin', 'menu', key));
-    return showPage(menu.replaceAll('__PRIVATE_FRAGMENT__', '#' + token));
+    return showPage(menu.replaceAll('__PRIVATE_FRAGMENT__', '#' + token),tab);
   }
   const manifest = JSON.parse(decoder.decode(await openFile(game + '/launch.bin', game + '/launch', key)));
   let page = manifest.page;
@@ -106,7 +123,7 @@ async function unlock() {
     const url = URL.createObjectURL(new Blob(parts, {type: 'application/octet-stream'}));
     page = page.replace('__PRIVATE_' + asset.name + '__', url);
   }
-  return showPage(page);
+  return showPage(page,tab);
 }
 
 unlock().catch(error => {
