@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; connect-src 'self' blob:; img-src data: blob:; media-src data: blob:; worker-src blob:">
+  <script>
+  (() => {
+    'use strict';
+    let opening = false, pending = "", unlocked = false;
+    const ready = new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, {once:true}));
+    const byId = id => document.getElementById(id);
+    function openLink() {
+      const token = location.hash.slice(1);
+      if (!token) return;
+      history.replaceState(null, '', location.pathname);
+      if (unlocked) return;
+      if (opening) { pending = token; return; }
+      unlock(token);
+    }
+    async function unlock(token) {
+      opening = true;
+      await ready;
+      const status = byId('status');
+      const progress = byId('progress');
+      let key;
+      try {
+        if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
+          status.textContent = 'This link is incomplete. Open the full private link you received.';
+          return;
+        }
+        if (!window.isSecureContext || !crypto.subtle || !window.DecompressionStream) {
+          status.textContent = 'Open the original link in an up-to-date desktop browser over HTTPS.';
+          return;
+        }
+        const raw = Uint8Array.from(atob(token.replace(/-/g, '+').replace(/_/g, '/') + '='), ch => ch.charCodeAt(0));
+        token = '';
+        const importing = crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+        raw.fill(0);
+        key = await importing;
+        status.textContent = 'Opening…';
+        progress.hidden = false;
+        async function read(path, label) {
+          const response = await fetch(path, {credentials:'omit', referrerPolicy:'no-referrer',
+            redirect:'error', mode:'same-origin', cache:'no-store'});
+          if (!response.ok) throw Error('download');
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          return crypto.subtle.decrypt({name:'AES-GCM', iv:bytes.subarray(0, 12),
+            additionalData:new TextEncoder().encode(label)}, key, bytes.subarray(12));
+        }
+        const manifest = JSON.parse(new TextDecoder().decode(await read('launch.bin', 'launch/1')));
+        const src = URL.createObjectURL(new Blob([manifest.program], {type:'text/javascript'}));
+        let run;
+        try { run = (await import(src)).default; } finally { URL.revokeObjectURL(src); }
+        await run(manifest.settings, read, () => { key = null; });
+        unlocked = true;
+      } catch (error) {
+        progress.hidden = true;
+        byId('gate').hidden = false;
+        status.textContent = error.name === 'OperationError'
+          ? 'This link could not be verified. Open the original private link.'
+          : 'Unable to open. Check your connection and reopen the original private link.';
+        opening = false;
+      } finally {
+        token = '';
+        key = null;
+        opening = false;
+        if (pending && !unlocked) {
+          const next = pending;
+          pending = '';
+          unlock(next);
+        } else pending = '';
+      }
+    }
+    window.addEventListener('hashchange', openLink);
+    window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+    openLink();
+  })();
+  </script>
+  <title>Private session</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { color-scheme:dark; font:16px/1.5 system-ui,sans-serif; color:#f4faf9; background:#0a141d }
+    body { margin:0 }
+    [hidden] { display:none!important }
+    #gate { position:fixed; inset:0; z-index:5; display:grid; place-items:center; text-align:center;
+      background:radial-gradient(ellipse at 50% 40%,#17303c 0%,#0e1d29 42%,#08121c 95%) }
+    #gate section { width:min(28rem,86vw) }
+    #gate svg { width:2rem; height:2rem; color:#80dec9 }
+    h1 { margin:1rem 0 .5rem; font-size:clamp(1.65rem,4vw,2.15rem); font-weight:560; letter-spacing:-.035em }
+    #status { color:#bdd0da; margin:0 auto; max-width:25rem; text-wrap:balance }
+    progress { width:min(19rem,100%); border:0; border-radius:3px; overflow:hidden; height:4px;
+      background:#38505c; accent-color:#80dec9; margin-top:1.75rem }
+    progress::-webkit-progress-bar { background:#38505c }
+    progress::-webkit-progress-value { background:#80dec9 }
+    progress::-moz-progress-bar { background:#80dec9 }
+  </style>
+</head>
+<body>
+  <main id="gate">
+    <section>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <rect x="4.5" y="10" width="15" height="11" rx="3"/>
+        <path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14v3"/>
+      </svg>
+      <h1>Private session</h1>
+      <p id="status" role="status">Open the complete private link you received.</p>
+      <progress id="progress" max="1" hidden aria-label="Opening"></progress>
+      <noscript>Enable JavaScript to continue.</noscript>
+    </section>
+  </main>
+</body>
+</html>
