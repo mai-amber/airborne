@@ -58,7 +58,7 @@
       }
       await Promise.all([load(),load(),load()]);
       // Encrypted optional release layer, with integrity verified against the original.
-      const updateMeta=JSON.parse(decode.decode(await read('3c1030b6bc3c20e67528b24a7e5b019f04afe7016ebe5a14cfecf7879f84167a.bin','walkthrough-upgrade-2/manifest')));
+      const updateMeta=JSON.parse(decode.decode(await read('056a87405dd9f6e8aaa064760c572b3aa42ced3cb1ceec75d43318f2a1079f37.bin','walkthrough-upgrade-2/manifest')));
       if(!Array.isArray(updateMeta.parts)||updateMeta.parts.length>200) throw Error('Invalid update');
       const updatePieces=await Promise.all(updateMeta.parts.map((name,i)=>{
         if(!/^[a-f0-9]{64}\.bin$/.test(name))throw Error('Invalid update file');
