@@ -57,12 +57,12 @@
         }
       }
       await Promise.all([load(),load(),load()]);
-      // Encrypted optional release layer, with integrity verified against the original.
-      const updateMeta=JSON.parse(decode.decode(await read('upgrade-v7/bc393b1ac52e0cb766f2592b71b4d6fe630b7a6d64c6aa3fd9270978ab0f9948.bin','walkthrough-upgrade-7/manifest')));
+      // Encrypted release layer, with integrity verified against the original.
+      const updateMeta=JSON.parse(decode.decode(await read('upgrade-v8/6077fdba5024dfa951c13ba593abd97cb0bca9f7fceb668bdd13feda2c060f97.bin','walkthrough-upgrade-8/manifest')));
       if(!Array.isArray(updateMeta.parts)||updateMeta.parts.length>200) throw Error('Invalid update');
       const updatePieces=await Promise.all(updateMeta.parts.map((name,i)=>{
         if(!/^[a-f0-9]{64}\.bin$/.test(name))throw Error('Invalid update file');
-        return read('upgrade-v7/'+name,'walkthrough-upgrade-7/'+i);
+        return read('upgrade-v8/'+name,'walkthrough-upgrade-8/'+i);
       }));
       if(updatePieces.reduce((n,p)=>n+p.byteLength,0)!==updateMeta.compressedBytes)throw Error('Incomplete update');
       const updateStream=new Blob(updatePieces).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -125,4 +125,3 @@ progress::-webkit-progress-bar{background:#cfdbd1}progress::-webkit-progress-val
 <progress hidden id="progress" aria-label="Opening"></progress>
 <noscript>Enable JavaScript to continue.</noscript></main></body>
 </html>
-
