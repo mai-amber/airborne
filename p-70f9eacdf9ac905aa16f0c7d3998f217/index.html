@@ -57,11 +57,36 @@
         }
       }
       await Promise.all([load(),load(),load()]);
+      // Encrypted optional release layer, with integrity verified against the original.
+      const updateMeta=JSON.parse(decode.decode(await read('upgrade-v7/bc393b1ac52e0cb766f2592b71b4d6fe630b7a6d64c6aa3fd9270978ab0f9948.bin','walkthrough-upgrade-7/manifest')));
+      if(!Array.isArray(updateMeta.parts)||updateMeta.parts.length>200) throw Error('Invalid update');
+      const updatePieces=await Promise.all(updateMeta.parts.map((name,i)=>{
+        if(!/^[a-f0-9]{64}\.bin$/.test(name))throw Error('Invalid update file');
+        return read('upgrade-v7/'+name,'walkthrough-upgrade-7/'+i);
+      }));
+      if(updatePieces.reduce((n,p)=>n+p.byteLength,0)!==updateMeta.compressedBytes)throw Error('Incomplete update');
+      const updateStream=new Blob(updatePieces).stream().pipeThrough(new DecompressionStream('gzip'));
+      const updateBytes=await new Response(updateStream).arrayBuffer();
+      if(updateBytes.byteLength!==updateMeta.deltaBytes)throw Error('Incomplete update');
+      const update=JSON.parse(decode.decode(updateBytes));
       key=null;
       const stream=new Blob(pieces).stream().pipeThrough(new DecompressionStream('gzip'));
       pieces.length=0;
-      const plain=await new Response(stream).arrayBuffer();
-      if(plain.byteLength!==size) throw Error('Incomplete content');
+      const base=await new Response(stream).arrayBuffer();
+      if(base.byteLength!==size) throw Error('Incomplete content');
+      const hex=buf=>Array.from(new Uint8Array(buf),x=>x.toString(16).padStart(2,'0')).join('');
+      if(hex(await crypto.subtle.digest('SHA-256',base))!==update.baseSha256)throw Error('Update baseline mismatch');
+      const baseView=new Uint8Array(base), plain=new Uint8Array(update.outputBytes);
+      let pos=0;
+      for(const op of update.ops){
+        if(op[0]===0){
+          if(!Number.isSafeInteger(op[1])||!Number.isSafeInteger(op[2])||op[1]<0||op[2]<0||op[1]+op[2]>baseView.length)throw Error('Invalid update range');
+          const bytes=baseView.subarray(op[1],op[1]+op[2]);plain.set(bytes,pos);pos+=bytes.length;
+        }else if(op[0]===1){
+          const bytes=Uint8Array.from(atob(op[1]),c=>c.charCodeAt(0));plain.set(bytes,pos);pos+=bytes.length;
+        }else throw Error('Invalid update operation');
+      }
+      if(pos!==plain.byteLength||hex(await crypto.subtle.digest('SHA-256',plain))!==update.outputSha256)throw Error('Updated content mismatch');
       const policy='<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; base-uri \'none\'; form-action \'none\'; script-src \'unsafe-inline\' blob: data:; style-src \'unsafe-inline\'; connect-src data: blob:; font-src data: blob:; img-src data: blob:; media-src data: blob:; worker-src blob:; frame-src blob:"><link rel="icon" href="data:,">';
       const page=decode.decode(plain).replace(/<head(?:\s[^>]*)?>/i,tag=>tag+policy);
       bar.value=bar.max;
@@ -100,3 +125,4 @@ progress::-webkit-progress-bar{background:#cfdbd1}progress::-webkit-progress-val
 <progress hidden id="progress" aria-label="Opening"></progress>
 <noscript>Enable JavaScript to continue.</noscript></main></body>
 </html>
+
